@@ -731,8 +731,14 @@ body {
   border-color: var(--plum);
   color: #FFFFFF;
 }
+.share-btn-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
 .copy-kakao-btn {
-  width: 100%;
+  flex: 1 1 190px;
   min-height: 48px;
   border: none;
   border-radius: 13px;
@@ -742,13 +748,28 @@ body {
   font-weight: 700;
   font-family: inherit;
   cursor: pointer;
-  margin-bottom: 8px;
+  padding: 6px 10px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
 }
 .copy-kakao-btn:active { opacity: 0.86; transform: scale(0.99); }
+.copy-plain-btn {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 6px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.copy-plain-btn:active { opacity: 0.86; transform: scale(0.99); }
 .copy-hint {
   font-size: 12.5px;
   line-height: 1.5;
@@ -1120,8 +1141,11 @@ footer {
             <button id="share-tab-short" class="share-tab" type="button">짧은 요약</button>
           </div>
         </div>
-        <button id="btn-copy-share" class="copy-kakao-btn" type="button">카톡에 붙일 결과 문구 복사하기</button>
-        <p id="copy-hint" class="copy-hint">복사 버튼을 누른 뒤 카카오톡 채팅방에 붙여 넣으면 바로 나눌 수 있어요.</p>
+        <div class="share-btn-row">
+          <button id="btn-share-text" class="copy-kakao-btn" type="button">카톡 · 휴대폰으로 문구 공유</button>
+          <button id="btn-copy-share" class="copy-plain-btn" type="button">문구 복사</button>
+        </div>
+        <p id="copy-hint" class="copy-hint">공유 버튼을 눌러 카카오톡을 고르시면 바로 보낼 수 있어요. (지원 안 되는 화면에선 자동 복사돼요!)</p>
         <div id="share-text" class="text"></div>
       </div>
 
@@ -2667,6 +2691,8 @@ footer {
     return lines.join('\n');
   }
 
+  const SHARE_HINT_DEFAULT = '공유 버튼을 눌러 카카오톡을 고르시면 바로 보낼 수 있어요. (지원 안 되는 화면에선 자동 복사돼요!)';
+
   function updateShareText() {
     const $tabFull = document.getElementById('share-tab-full');
     const $tabShort = document.getElementById('share-tab-short');
@@ -2677,10 +2703,33 @@ footer {
     $tabShort.classList.toggle('active', shareMode === 'short');
     $text.textContent = shareMode === 'full' ? shareTextFull : shareTextShort;
     $hint.className = 'copy-hint';
-    $hint.textContent = '복사 버튼을 누른 뒤 카카오톡 채팅방에 붙여 넣으면 바로 나눌 수 있어요.';
+    $hint.textContent = SHARE_HINT_DEFAULT;
   }
 
-  async function copyShareText() {
+  async function shareShareText() {
+    const txt = shareMode === 'full' ? shareTextFull : shareTextShort;
+    const $hint = document.getElementById('copy-hint');
+    if (!txt) return;
+    if (typeof navigator.share !== 'function') {
+      await copyShareText(true);
+      return;
+    }
+    try {
+      await navigator.share({ title: '포도나무공동체 성격검사 결과', text: txt });
+      $hint.className = 'copy-hint ok';
+      $hint.textContent = '공유 창을 열었어요! 카카오톡을 고르시면 바로 보낼 수 있어요.';
+    } catch (e) {
+      if (e && e.name === 'AbortError') {
+        $hint.className = 'copy-hint';
+        $hint.textContent = '공유를 취소했어요.';
+      } else {
+        await copyShareText(true);
+      }
+    }
+  }
+
+  async function copyShareText(fromShareFallback) {
+    const fallback = fromShareFallback === true;
     const txt = shareMode === 'full' ? shareTextFull : shareTextShort;
     const $hint = document.getElementById('copy-hint');
     const $text = document.getElementById('share-text');
@@ -2715,7 +2764,9 @@ footer {
 
     if (copied) {
       $hint.className = 'copy-hint ok';
-      $hint.textContent = (shareMode === 'full' ? '전체 상세 문구를' : '짧은 요약 문구를') + ' 복사했어요! 카카오톡 채팅방에 붙여 넣어 보세요.';
+      $hint.textContent = fallback
+        ? '이 화면은 공유 창을 지원하지 않아 문구를 대신 복사했어요! 카카오톡 채팅방에 붙여 넣어 보내세요.'
+        : (shareMode === 'full' ? '전체 상세 문구를' : '짧은 요약 문구를') + ' 복사했어요! 카카오톡 채팅방에 붙여 넣어 보세요.';
     } else {
       try {
         if (window.getSelection && document.createRange) {
@@ -2741,7 +2792,8 @@ footer {
     updateShareText();
   });
 
-  document.getElementById('btn-copy-share').addEventListener('click', copyShareText);
+  document.getElementById('btn-share-text').addEventListener('click', shareShareText);
+  document.getElementById('btn-copy-share').addEventListener('click', () => copyShareText(false));
 
   const $guideModal = document.getElementById('guide-modal');
   function openGuide() { $guideModal.classList.remove('hidden'); }
