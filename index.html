@@ -2447,6 +2447,26 @@ footer {
     return [a, b].sort((x, y) => order.indexOf(x) - order.indexOf(y)).join('');
   }
 
+  // 받침에 따라 자연스러운 조사를 붙인다 (예: '호기심' → '호기심이', '리더' → '리더가')
+  function hasBatchim(word) {
+    const s = String(word || '').replace(/[^가-힣a-zA-Z0-9]/g, '');
+    if (!s) return false;
+    const ch = s.charCodeAt(s.length - 1);
+    if (ch < 0xAC00 || ch > 0xD7A3) return false;
+    return ((ch - 0xAC00) % 28) !== 0;
+  }
+
+  function josa(word, kind) {
+    const w = String(word || '');
+    const b = hasBatchim(w);
+    if (kind === 'i') return w + (b ? '이' : '가');
+    if (kind === 'eun') return w + (b ? '은' : '는');
+    if (kind === 'eul') return w + (b ? '을' : '를');
+    if (kind === 'ro') return w + (b ? '으로' : '로');
+    if (kind === 'wa') return w + (b ? '과' : '와');
+    return w;
+  }
+
   function b5CardOf(k, score) {
     const t = B5_TRAIT[k];
     const band = b5Band(score);
@@ -2687,7 +2707,7 @@ footer {
 
       R.summary = topCard.meaning + ' ' + topCard.desc;
       R.bibleCards = (B5_BIBLE[bTop] || []).map(b => ({ name: b.name, ref: b.ref, why: b.why, factor: topCard.label }));
-      R.ministry = topCard.name + '의 ' + B5_GIFT_SHORT[bTop][topCard.band] + '이(가) 자연스럽게 빛나는 자리부터 가볍게 함께해 보세요!';
+      R.ministry = josa(topCard.name + '의 ' + B5_GIFT_SHORT[bTop][topCard.band], 'i') + ' 자연스럽게 빛나는 자리부터 가볍게 함께해 보세요!';
       R.tip = topCard.tip;
       R.question = '“다섯 가지 특성 중 내가 가장 소중하게 지키고 싶은 한 가지는 무엇인가요?”';
 
@@ -2714,7 +2734,7 @@ footer {
       document.getElementById('int-headline').textContent = synthetic.name;
       document.getElementById('int-body').textContent = synthetic.desc;
 
-      const intStrength = '겉으로 보이는 ' + DISC_INFO[top].name + '(' + top + ')의 강점에 ' + bTopCard.label + ' ' + bTopCard.bandWord + '의 ' + B5_GIFT_SHORT[bTop][bTopBand] + '이(가) 더해져, ' + synthetic.name + '으로서 공동체 안에서 아주 귀한 역할을 감당해요.';
+      const intStrength = '겉으로 보이는 ' + DISC_INFO[top].name + '(' + top + ')의 강점에 ' + bTopCard.label + ' ' + bTopCard.bandWord + '의 ' + josa(B5_GIFT_SHORT[bTop][bTopBand], 'i') + ' 더해져, ' + josa(synthetic.name, 'ro') + '서 공동체 안에서 아주 귀한 역할을 감당해요.';
       const intBalance = '비교적 낮게 나온 ' + bLowCard.label + '(' + b5Totals[bLow] + '/15점, ' + bLowCard.bandWord + ')은 약점이 아니라 나만의 결이에요. ' + bLowCard.tip;
       document.getElementById('int-strength').textContent = intStrength;
       document.getElementById('int-balance').textContent = intBalance;
@@ -2723,7 +2743,7 @@ footer {
       const reasonRows = [
         { label: '가장 두드러진 결 · ' + bTopCard.label + ' ' + bTopCard.bandWord, text: DISC_B5_REASON[top][bTop][bTopBand] },
         { label: '낮게 나온 결 · ' + bLowCard.label + ' ' + bLowCard.bandWord, text: DISC_B5_REASON[top][bLow][bLowBand] },
-        { label: '부 유형 ' + second + ' · ' + DISC_INFO[second].name + '이(가) 더하는 색', text: DISC_B5_REASON[second][bTop][bTopBand] }
+        { label: '부 유형 ' + second + ' · ' + josa(DISC_INFO[second].name, 'i') + ' 더하는 색', text: DISC_B5_REASON[second][bTop][bTopBand] }
       ];
       const misreadRows = [
         { label: '겉모습 · DISC만 보면', text: DISC_MISREAD[top].surface + ' ' + DISC_INFO[second].name + '(' + second + ')의 결도 함께 있어 더 그렇게 보일 수 있어요.' },
@@ -2739,9 +2759,9 @@ footer {
         DISC_DEEP[top].recharge[0]
       ];
       const balanceText = [
-        '당신은 ' + DISC_INFO[top].name + '(' + top + ')의 ' + DISC_SHORT[top] + '에 ' + DISC_INFO[second].name + '(' + second + ')의 ' + DISC_SHORT[second] + '이(가) 더해진 분이에요. 여기에 Big 5의 ' + bTopCard.label + ' — ' + B5_GIFT_SHORT[bTop][bTopBand] + '이(가) 두드러져, ' + synthetic.name + '의 결이 공동체 안에서 자연스럽게 빛나요.',
+        '당신은 ' + DISC_INFO[top].name + '(' + top + ')의 ' + DISC_SHORT[top] + '에 ' + DISC_INFO[second].name + '(' + second + ')의 ' + josa(DISC_SHORT[second], 'i') + ' 더해진 분이에요. 여기에 Big 5의 ' + bTopCard.label + ' — ' + josa(B5_GIFT_SHORT[bTop][bTopBand], 'i') + ' 두드러져, ' + synthetic.name + '의 결이 공동체 안에서 자연스럽게 빛나요.',
         INT_BALANCE_PARTS.decision[top] + ' ' + INT_BALANCE_PARTS.communicate[top],
-        '다만 ' + bLowCard.label + '이(가) ' + bLowCard.bandWord + ' 편이라는 점을 기억하세요. ' + bLowCard.tip,
+        '다만 ' + josa(bLowCard.label, 'i') + ' ' + bLowCard.bandWord + ' 편이라는 점을 기억하세요. ' + bLowCard.tip,
         INT_BALANCE_PARTS.grow[top]
       ].join(' ');
 
