@@ -1417,10 +1417,10 @@ footer {
       </div>
 
       <div class="action-row">
-        <button id="btn-save-png" class="save-btn" type="button">💾 결과 이미지 전체 보기</button>
-        <button id="btn-save-pdf" class="save-btn" type="button">📄 전체 결과 PDF 저장</button>
-        <button id="btn-share-image" class="share-img-btn" type="button" style="grid-column:1 / -1;">📤 카톡 · 휴대폰으로 결과 이미지 공유</button>
-        <button id="btn-print" class="save-btn secondary" type="button" style="grid-column:1 / -1;">🖨️ 인쇄하기 (A4 양식)</button>
+        <button id="btn-save-png" class="save-btn" type="button">💾 이미지 전체 저장</button>
+        <button id="btn-save-pdf" class="save-btn" type="button">📄 PDF 저장</button>
+        <button id="btn-share-image" class="share-img-btn" type="button">📤 카톡 이미지 공유</button>
+        <button id="btn-print" class="save-btn secondary" type="button">🖨️ 인쇄하기 (A4)</button>
       </div>
       <p id="save-hint" class="save-hint">버튼을 누르면 검사 내용 전체가 담긴 고화질 결과 이미지가 만들어져요. 카톡·휴대폰 공유로 바로 보내거나, 이미지마다 있는 저장 버튼을 눌러 저장할 수 있어요.</p>
       <div id="pdf-ready" class="pdf-ready hidden">
@@ -3581,7 +3581,7 @@ footer {
     return exportPrepPromise;
   }
 
-  async function exportResultPng() {
+  async function exportResultPng(autoSave) {
     const $hint = document.getElementById('save-hint');
     try {
       const cache = await prepareExport();
@@ -3639,12 +3639,16 @@ footer {
         item.appendChild(act);
         $grid.appendChild(item);
       });
-      document.getElementById('btn-save-all').textContent = '📥 모두 한 번에 저장 (' + cache.built.items.length + '장)';
+      document.getElementById('btn-save-all').textContent = '📥 다시 한 번에 저장 (' + cache.built.items.length + '장)';
 
       const $gallery = document.getElementById('export-gallery');
       $gallery.classList.remove('hidden');
       $gallery.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      $hint.textContent = '총 ' + cache.built.items.length + '장의 고화질 결과 이미지가 준비됐어요! 각 이미지 아래 [저장] 버튼을 누르거나 이미지를 길게 눌러 저장해 보세요.';
+      if (autoSave === true) {
+        await saveAllImages();
+      } else {
+        $hint.textContent = '총 ' + cache.built.items.length + '장의 고화질 결과 이미지가 준비됐어요! 각 이미지 아래 [저장]·[카톡/공유] 버튼을 눌러 보세요.';
+      }
     } catch (err) {
       $hint.textContent = '이미지 생성 중 오류가 났어요: ' + (err && err.message ? err.message : err);
     }
@@ -3667,7 +3671,7 @@ footer {
 
   async function showShareFallback($hint) {
     if (document.getElementById('export-gallery').classList.contains('hidden')) {
-      await exportResultPng();
+      await exportResultPng(false);
     } else {
       document.getElementById('export-gallery').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
@@ -3710,7 +3714,7 @@ footer {
       try {
         await navigator.share({ files, title: shareTitle, text: shareText });
         $hint.textContent = files.length < allFiles.length
-          ? '1번째 요약 이미지를 공유했어요. 나머지 이미지는 [결과 이미지 전체 보기]에서 한 장씩 [카톡/공유]를 눌러 보내세요!'
+          ? '1번째 요약 이미지를 공유했어요. 나머지 이미지는 [이미지 전체 저장]을 눌러 아래 카드에서 한 장씩 [카톡/공유]를 눌러 보내세요!'
           : '결과 이미지 ' + files.length + '장 공유 창을 열었어요! 카카오톡 등을 골라 보내세요.';
       } catch (e) {
         if (e && e.name === 'AbortError') {
@@ -4150,7 +4154,7 @@ footer {
   document.getElementById('btn-close-guide-top').addEventListener('click', closeGuide);
   $guideModal.addEventListener('click', (e) => { if (e.target === $guideModal) closeGuide(); });
 
-  document.getElementById('btn-save-png').addEventListener('click', exportResultPng);
+  document.getElementById('btn-save-png').addEventListener('click', () => exportResultPng(true));
   document.getElementById('btn-save-all').addEventListener('click', saveAllImages);
   document.getElementById('btn-share-image').addEventListener('click', shareResultImages);
   document.getElementById('btn-save-pdf').addEventListener('click', exportResultPdf);
