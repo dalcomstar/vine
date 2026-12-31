@@ -940,8 +940,39 @@ body {
 .pdf-ready .pdf-ready-msg {
   font-size: 12.5px;
   color: var(--ink-muted);
-  margin: 0 0 8px;
+  margin: 0;
+  line-height: 1.5;
   word-break: keep-all;
+}
+.pdf-fallback-link {
+  color: var(--plum);
+  font-weight: 700;
+  text-decoration: underline;
+}
+.export-item-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  width: 100%;
+}
+.export-share-one {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 8px;
+  border-radius: 10px;
+  border: 1.5px solid #e4c600;
+  background: #FEE500;
+  color: #191919;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.export-item-actions .export-dl {
+  width: 100%;
+  padding: 9px 8px;
+  font-size: 12.5px;
 }
 
 .share-img-btn {
@@ -1373,8 +1404,8 @@ footer {
         <div class="share-head">
           <div class="k">카카오톡 공유용 결과 문구</div>
           <div class="share-tabs">
-            <button id="share-tab-full" class="share-tab active" type="button">전체 상세</button>
-            <button id="share-tab-short" class="share-tab" type="button">짧은 요약</button>
+            <button id="share-tab-short" class="share-tab active" type="button">짧은 요약 (카톡 추천)</button>
+            <button id="share-tab-full" class="share-tab" type="button">전체 상세</button>
           </div>
         </div>
         <div class="share-btn-row">
@@ -1393,8 +1424,7 @@ footer {
       </div>
       <p id="save-hint" class="save-hint">버튼을 누르면 검사 내용 전체가 담긴 고화질 결과 이미지가 만들어져요. 카톡·휴대폰 공유로 바로 보내거나, 이미지마다 있는 저장 버튼을 눌러 저장할 수 있어요.</p>
       <div id="pdf-ready" class="pdf-ready hidden">
-        <p class="pdf-ready-msg" id="pdf-ready-msg">PDF 파일이 준비됐어요. 아래 버튼을 눌러 다시 저장해 보세요.</p>
-        <a id="pdf-dl-link" class="export-dl" href="#" download="포도나무교회_성격검사_전체결과.pdf">전체 결과 PDF 저장하기</a>
+        <p class="pdf-ready-msg"><span id="pdf-ready-msg">PDF 파일을 저장했어요. 자동으로 받아지지 않으면</span> <a id="pdf-dl-link" class="pdf-fallback-link" href="#" download="포도나무교회_성격검사_전체결과.pdf">여기를 눌러 다시 받기</a></p>
       </div>
       <div id="export-gallery" class="export-gallery hidden">
         <p class="eg-title">상세 결과 이미지 · 저장 버튼을 누르거나 이미지를 길게 눌러 저장하세요</p>
@@ -2826,7 +2856,7 @@ footer {
     document.getElementById('share-text').textContent = summaryLines.join('\n');
     shareTextShort = summaryLines.join('\n') + '\n\n검사 해보기: https://dalcomstar.github.io/vine/';
     shareTextFull = buildShareTextFull(lastResult);
-    shareMode = 'full';
+    shareMode = 'short';
     updateShareText();
 
     if (typeof revokeExportCache === 'function') revokeExportCache();
@@ -2834,9 +2864,21 @@ footer {
     document.getElementById('export-grid').innerHTML = '';
     document.getElementById('pdf-ready').classList.add('hidden');
     document.getElementById('save-hint').textContent =
-      '버튼을 누르면 검사 내용 전체가 담긴 고화질 결과 이미지가 만들어져요. 카톡·휴대폰 공유로 바로 보내거나 이미지를 저장할 수 있어요.';
+      '결과 이미지를 준비 중이에요. 카톡 공유나 이미지 저장을 바로 누를 수 있어요.';
 
     showView('result');
+    setTimeout(() => {
+      if (typeof prepareExport === 'function') {
+        prepareExport().then(c => {
+          if (c) {
+            const $h = document.getElementById('save-hint');
+            if ($h && $h.textContent.includes('준비 중이에요')) {
+              $h.textContent = '결과 이미지 ' + c.built.items.length + '장이 준비됐어요! 카톡 공유나 이미지 저장을 눌러 보세요.';
+            }
+          }
+        }).catch(() => {});
+      }
+    }, 220);
   }
 
   function wrapCanvasText(ctx, text, maxWidth) {
@@ -3503,20 +3545,40 @@ footer {
     exportCache = null;
   }
 
+  let exportPrepPromise = null;
+  function isInAppBrowser() {
+    const ua = navigator.userAgent || '';
+    return /KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER|DaumApps|wv\)/i.test(ua);
+  }
+
   async function prepareExport() {
-    const built = buildResultCanvases();
-    if (!built) return null;
     const sig = lastResult ? JSON.stringify(lastResult) : '';
     if (exportCache && exportCache.sig === sig) return exportCache;
-    revokeExportCache();
-    const blobs = [];
-    for (let i = 0; i < built.items.length; i++) {
-      const b = await canvasToBlob(built.items[i].canvas, 'image/jpeg', 0.92);
-      blobs.push(b);
-    }
-    const urls = blobs.map(b => URL.createObjectURL(b));
-    exportCache = { sig, built, blobs, urls };
-    return exportCache;
+    if (exportPrepPromise) return exportPrepPromise;
+    exportPrepPromise = (async () => {
+      try {
+        const built = buildResultCanvases();
+        if (!built) return null;
+        revokeExportCache();
+        const blobs = [];
+        const dataUrls = [];
+        for (let i = 0; i < built.items.length; i++) {
+          const cv = built.items[i].canvas;
+          const b = await canvasToBlob(cv, 'image/jpeg', 0.90);
+          blobs.push(b);
+          try { dataUrls.push(cv.toDataURL('image/jpeg', 0.90)); } catch (e) { dataUrls.push(''); }
+        }
+        const urls = blobs.map(b => URL.createObjectURL(b));
+        const files = built.items.map((it, i) => {
+          try { return new File([blobs[i]], it.file, { type: 'image/jpeg' }); } catch (e) { return null; }
+        }).filter(Boolean);
+        exportCache = { sig, built, blobs, urls, dataUrls, files };
+        return exportCache;
+      } finally {
+        exportPrepPromise = null;
+      }
+    })();
+    return exportPrepPromise;
   }
 
   async function exportResultPng() {
@@ -3536,20 +3598,45 @@ footer {
         cap.style.cssText = 'font-size:13.5px;font-weight:700;color:var(--plum);text-align:center;';
         cap.textContent = it.label;
         const img = document.createElement('img');
-        img.src = cache.urls[i];
+        img.src = (cache.dataUrls && cache.dataUrls[i]) ? cache.dataUrls[i] : cache.urls[i];
         img.alt = it.label;
         img.setAttribute('style', '-webkit-touch-callout:default;user-select:auto;pointer-events:auto;');
+        const act = document.createElement('div');
+        act.className = 'export-item-actions';
         const a = document.createElement('a');
         a.className = 'export-dl';
         a.href = cache.urls[i];
         a.download = it.file;
-        a.textContent = '💾 ' + (i + 1) + '번째 이미지 저장 (' + it.file.split('.').pop().toUpperCase() + ')';
+        a.textContent = '💾 ' + (i + 1) + '번 저장';
         a.addEventListener('click', () => {
-          $hint.textContent = '이미지를 저장했어요! 휴대폰에서는 다운로드 폴더나 갤러리에서 확인할 수 있어요.';
+          if (isInAppBrowser()) {
+            $hint.textContent = '앱 안 브라우저에선 파일 저장이 막힐 수 있어요. 이미지를 길게 눌러 저장하거나 [카톡/공유], 또는 Chrome으로 열어 보세요!';
+          } else {
+            $hint.textContent = (i + 1) + '번째 이미지를 저장했어요! 휴대폰 다운로드 폴더나 갤러리에서 확인하세요.';
+          }
         });
+        const shBtn = document.createElement('button');
+        shBtn.type = 'button';
+        shBtn.className = 'export-share-one';
+        shBtn.textContent = '📤 카톡/공유';
+        shBtn.addEventListener('click', async () => {
+          const f = cache.files && cache.files[i];
+          if (f && typeof navigator.share === 'function') {
+            try {
+              await navigator.share({ files: [f], title: it.label });
+              $hint.textContent = (i + 1) + '번째 이미지 공유 창을 열었어요!';
+              return;
+            } catch (e) {
+              if (e && e.name === 'AbortError') return;
+            }
+          }
+          $hint.textContent = '이 화면에선 바로 공유가 막혀 있어요. 위 이미지를 길게 눌러 저장하거나 우측 상단 ⋮ → Chrome으로 열어 보세요!';
+        });
+        act.appendChild(a);
+        act.appendChild(shBtn);
         item.appendChild(cap);
         item.appendChild(img);
-        item.appendChild(a);
+        item.appendChild(act);
         $grid.appendChild(item);
       });
       document.getElementById('btn-save-all').textContent = '📥 모두 한 번에 저장 (' + cache.built.items.length + '장)';
@@ -3570,7 +3657,7 @@ footer {
       if (!cache) return;
       for (let i = 0; i < cache.built.items.length; i++) {
         triggerDownload(cache.urls[i], cache.built.items[i].file);
-        await new Promise(r => setTimeout(r, 350));
+        await new Promise(r => setTimeout(r, 600));
       }
       $hint.textContent = '이미지 ' + cache.built.items.length + '장 저장을 요청했어요! 브라우저가 여러 파일 저장을 막으면 이미지마다 있는 [저장] 버튼을 하나씩 눌러 주세요.';
     } catch (err) {
@@ -3590,16 +3677,23 @@ footer {
   async function shareResultImages() {
     const $hint = document.getElementById('save-hint');
     try {
-      const cache = exportCache || await prepareExport();
-      if (!cache) {
-        $hint.textContent = '먼저 검사를 마친 뒤 다시 눌러 주세요.';
+      if (!exportCache) {
+        $hint.textContent = '결과 이미지를 준비 중이에요. 1초 뒤 한 번 더 눌러 주세요!';
+        await prepareExport();
+        $hint.textContent = '준비가 끝났어요! [카톡 · 휴대폰으로 결과 이미지 공유] 버튼을 한 번 더 눌러 주세요.';
         return;
       }
+      const cache = exportCache;
       if (typeof navigator.share !== 'function') {
         await showShareFallback($hint);
+        if (isInAppBrowser()) {
+          $hint.textContent = '카톡/앱 안 브라우저에선 공유 창이 막혀 있어요. 우측 상단 ⋮ → [Chrome으로 열기] 하시거나 위 이미지를 길게 눌러 저장해 주세요.';
+        }
         return;
       }
-      const allFiles = cache.built.items.map((it, i) => new File([cache.blobs[i]], it.file, { type: 'image/jpeg' }));
+      const allFiles = (cache.files && cache.files.length)
+        ? cache.files
+        : cache.built.items.map((it, i) => new File([cache.blobs[i]], it.file, { type: 'image/jpeg' }));
       let files = allFiles;
       if (navigator.canShare) {
         if (!navigator.canShare({ files: allFiles })) {
@@ -3616,13 +3710,25 @@ footer {
       try {
         await navigator.share({ files, title: shareTitle, text: shareText });
         $hint.textContent = files.length < allFiles.length
-          ? '1번째 결과 이미지를 공유할 수 있게 공유 창을 열었어요. 나머지 이미지는 [결과 이미지 전체 보기]에서 하나씩 공유해 주세요!'
-          : '결과 이미지 ' + files.length + '장을 공유할 수 있게 공유 창을 열었어요! 카카오톡 등 원하는 앱을 골라 보내세요.';
+          ? '1번째 요약 이미지를 공유했어요. 나머지 이미지는 [결과 이미지 전체 보기]에서 한 장씩 [카톡/공유]를 눌러 보내세요!'
+          : '결과 이미지 ' + files.length + '장 공유 창을 열었어요! 카카오톡 등을 골라 보내세요.';
       } catch (e) {
         if (e && e.name === 'AbortError') {
           $hint.textContent = '공유를 취소했어요.';
         } else {
+          if (files.length > 1) {
+            try {
+              await navigator.share({ files: [allFiles[0]], title: shareTitle });
+              $hint.textContent = '용량 제한으로 1번째 요약 이미지만 공유 창에 열었어요. 나머지는 각 이미지 [카톡/공유]를 눌러 보내세요!';
+              return;
+            } catch (e2) {
+              if (e2 && e2.name === 'AbortError') return;
+            }
+          }
           await showShareFallback($hint);
+          if (isInAppBrowser()) {
+            $hint.textContent = '카톡/앱 안 브라우저에선 공유가 막힐 수 있어요. 우측 상단 ⋮ → [Chrome으로 열기] 하시거나 위 이미지를 길게 눌러 저장해 주세요!';
+          }
         }
       }
     } catch (err) {
@@ -3758,8 +3864,8 @@ footer {
 
       $dl.href = pdfUrl;
       $dl.download = fileName;
-      $dl.textContent = '📄 전체 결과 PDF 저장하기 (' + built.canvases.length + '페이지 · 약 ' + kb + 'KB)';
-      $msg.textContent = 'PDF 파일이 준비됐어요! 자동으로 저장이 시작되지 않으면 아래 버튼을 눌러 저장해 주세요.';
+      $dl.textContent = '여기를 눌러 다시 받기 (' + built.canvases.length + '페이지 · 약 ' + kb + 'KB)';
+      $msg.textContent = 'PDF 파일을 저장했어요. 자동으로 받아지지 않으면';
       $box.classList.remove('hidden');
 
       triggerDownload(pdfUrl, fileName);
